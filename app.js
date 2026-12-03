@@ -25,7 +25,8 @@ const state = {
   dragOffset: { x: 0, y: 0 },
   rectStart: null,
   rectCurrent: null,
-  customPoints: []
+  customPoints: [],
+  snapGuides: []
 };
 
 function setMode(newMode) {
@@ -33,18 +34,22 @@ function setMode(newMode) {
   state.rectStart = null;
   state.rectCurrent = null;
   state.customPoints = [];
+  state.draggingRoomId = null;
+  state.snapGuides = [];
 
   btnSelect.classList.toggle("active", newMode === "select");
   btnRect.classList.toggle("active", newMode === "rect");
   btnCustom.classList.toggle("active", newMode === "custom");
 
   if (newMode === "select") {
-    hintText.textContent = "Режим выбора: кликните по комнате, чтобы выделить и перетащить её.";
+    hintText.textContent =
+      "Режим выбора: кликните по комнате, чтобы выделить и перетащить. Delete — удалить комнату.";
   } else if (newMode === "rect") {
-    hintText.textContent = "Прямоугольник: зажмите левую кнопку мыши и потяните, чтобы задать комнату.";
+    hintText.textContent =
+      "Прямоугольник: зажмите левую кнопку мыши и потяните, чтобы задать комнату.";
   } else {
     hintText.textContent =
-      "Свой формат: кликайте вершины по часовой/против часовой стрелки. Двойной клик завершает комнату (нужно минимум 3 точки).";
+      "Свой формат: кликайте вершины. Двойной клик завершает комнату (нужно минимум 3 точки).";
   }
 
   render();
@@ -58,7 +63,103 @@ function getMousePos(evt) {
   };
 }
 
-// Формула площади многоугольника (формула шнуровка / Гаусса), перевод из px^2 в м^2
+function getRectBounds(points) {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs),
+    top: Math.min(...ys),
+    bottom: Math.max(...ys)
+  };
+}
+
+function getSnapDelta(movingEdges, otherRooms, threshold = 8) {
+  let dx = 0;
+  let dy = 0;
+  let bestDx = threshold + 1;
+  let bestDy = threshold + 1;
+  const guides = [];
+
+  const otherBounds = otherRooms
+    .filter((r) => r.points.length >= 3)
+    .map((r) => getRectBounds(r.points));
+
+  for (const b of otherBounds) {
+    if (movingEdges.x) {
+      for (const mx of movingEdges.x) {
+        for (const ox of [b.left, b.right]) {
+          const diff = ox - mx;
+          const dist = Math.abs(diff);
+          if (dist <= threshold && dist < bestDx) {
+            bestDx = dist;
+            dx = diff;
+          }
+        }
+      }
+    }
+
+    if (movingEdges.y) {
+      for (const my of movingEdges.y) {
+        for (const oy of [b.top, b.bottom]) {
+          const diff = oy - my;
+          const dist = Math.abs(diff);
+          if (dist <= threshold && dist < bestDy) {
+            bestDy = dist;
+            dy = diff;
+          }
+        }
+      }
+    }
+  }
+
+  if (bestDx <= threshold && movingEdges.x) {
+    const snappedX = movingEdges.x.map((x) => x + dx);
+    for (const b of otherBounds) {
+      for (const ox of [b.left, b.right]) {
+        if (snappedX.some((sx) => Math.abs(sx - ox) < 0.5)) {
+          guides.push({ type: "v", pos: ox });
+        }
+      }
+    }
+  }
+
+  if (bestDy <= threshold && movingEdges.y) {
+    const snappedY = movingEdges.y.map((y) => y + dy);
+    for (const b of otherBounds) {
+      for (const oy of [b.top, b.bottom]) {
+        if (snappedY.some((sy) => Math.abs(sy - oy) < 0.5)) {
+          guides.push({ type: "h", pos: oy });
+        }
+      }
+    }
+  }
+
+  return { dx, dy, guides };
+}
+
+function bringRoomToFront(roomId) {
+  const idx = state.rooms.findIndex((r) => r.id === roomId);
+  if (idx !== -1 && idx !== state.rooms.length - 1) {
+    const [room] = state.rooms.splice(idx, 1);
+    state.rooms.push(room);
+  }
+}
+
+function deleteRoomById(roomId) {
+  if (!roomId) return;
+  state.rooms = state.rooms.filter((r) => r.id !== roomId);
+  if (state.selectedRoomId === roomId) {
+    state.selectedRoomId = null;
+  }
+  if (state.draggingRoomId === roomId) {
+    state.draggingRoomId = null;
+  }
+  updateStats();
+  renderInspector();
+  render();
+}
+
 function polygonAreaMeters(points) {
   if (!points || points.length < 3) return 0;
   let sum = 0;
@@ -71,7 +172,6 @@ function polygonAreaMeters(points) {
   return areaPx2 / (state.scalePxPerMeter * state.scalePxPerMeter);
 }
 
-// Проверка попадания точки внутрь многоугольника (ray casting)
 function pointInPolygon(pt, polygon) {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -89,7 +189,7 @@ function createRoom(points, name = "Комната", kind = "living") {
   const room = {
     id: "room_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
     name,
-    kind, // "living" | "non_living"
+    kind,
     points
   };
   state.rooms.push(room);
@@ -99,7 +199,6 @@ function createRoom(points, name = "Комната", kind = "living") {
   render();
 }
 
-// Изменение длины одной стороны многоугольника путём сдвига следующей вершины вдоль направления ребра
 function setWallLengthMeters(room, edgeIndex, newLengthMeters) {
   if (newLengthMeters <= 0.2 || !Number.isFinite(newLengthMeters)) return;
   const pts = room.points;
@@ -118,7 +217,6 @@ function setWallLengthMeters(room, edgeIndex, newLengthMeters) {
   const deltaX = pts[i].x + ux * targetLenPx - pts[j].x;
   const deltaY = pts[i].y + uy * targetLenPx - pts[j].y;
 
-  // Сдвигаем вершину j и последующие вершины, чтобы сохранить связность контура
   for (let k = j; k < pts.length; k++) {
     pts[k].x += deltaX;
     pts[k].y += deltaY;
@@ -212,11 +310,7 @@ function renderInspector() {
   });
 
   document.getElementById("deleteRoomBtn").addEventListener("click", () => {
-    state.rooms = state.rooms.filter((r) => r.id !== room.id);
-    state.selectedRoomId = null;
-    updateStats();
-    renderInspector();
-    render();
+    deleteRoomById(room.id);
   });
 }
 
@@ -242,6 +336,25 @@ function drawGrid() {
 function render() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawGrid();
+
+  if (state.snapGuides.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    for (const g of state.snapGuides) {
+      ctx.beginPath();
+      if (g.type === "v") {
+        ctx.moveTo(g.pos, 0);
+        ctx.lineTo(g.pos, canvas.height);
+      } else {
+        ctx.moveTo(0, g.pos);
+        ctx.lineTo(canvas.width, g.pos);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   for (const room of state.rooms) {
     if (room.points.length < 3) continue;
@@ -319,6 +432,7 @@ canvas.addEventListener("mousedown", (evt) => {
     for (let i = state.rooms.length - 1; i >= 0; i--) {
       const room = state.rooms[i];
       if (pointInPolygon(pos, room.points)) {
+        bringRoomToFront(room.id);
         state.selectedRoomId = room.id;
         state.draggingRoomId = room.id;
         state.dragOffset = { x: pos.x, y: pos.y };
@@ -344,11 +458,30 @@ canvas.addEventListener("mousemove", (evt) => {
     if (!room) return;
     const dx = pos.x - state.dragOffset.x;
     const dy = pos.y - state.dragOffset.y;
+
     for (const pt of room.points) {
       pt.x += dx;
       pt.y += dy;
     }
-    state.dragOffset = pos;
+
+    const others = state.rooms.filter((r) => r.id !== room.id);
+    const bounds = getRectBounds(room.points);
+    const snap = getSnapDelta(
+      { x: [bounds.left, bounds.right], y: [bounds.top, bounds.bottom] },
+      others
+    );
+
+    if (snap.dx !== 0 || snap.dy !== 0) {
+      for (const pt of room.points) {
+        pt.x += snap.dx;
+        pt.y += snap.dy;
+      }
+      state.dragOffset = { x: pos.x + snap.dx, y: pos.y + snap.dy };
+    } else {
+      state.dragOffset = pos;
+    }
+    state.snapGuides = snap.guides;
+
     render();
   } else if (state.mode === "rect" && state.rectStart) {
     state.rectCurrent = pos;
@@ -359,6 +492,8 @@ canvas.addEventListener("mousemove", (evt) => {
 canvas.addEventListener("mouseup", (evt) => {
   if (state.mode === "select") {
     state.draggingRoomId = null;
+    state.snapGuides = [];
+    render();
   } else if (state.mode === "rect" && state.rectStart) {
     const pos = getMousePos(evt);
     const x1 = Math.min(state.rectStart.x, pos.x);
@@ -405,7 +540,17 @@ canvas.addEventListener("dblclick", () => {
   render();
 });
 
-  scaleInput.addEventListener("change", (e) => {
+document.addEventListener("keydown", (evt) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+
+  if ((evt.key === "Delete" || evt.key === "Backspace") && state.selectedRoomId) {
+    evt.preventDefault();
+    deleteRoomById(state.selectedRoomId);
+  }
+});
+
+scaleInput.addEventListener("change", (e) => {
   const val = parseFloat(e.target.value);
   if (val >= 20 && val <= 200 && val !== state.scalePxPerMeter) {
     const ratio = val / state.scalePxPerMeter;
@@ -456,9 +601,9 @@ function recalculatePresetSizes() {
   if (!area || area <= 0) return;
 
   const shape = presetShapeSelect.value;
-  let ratio = 1; // квадратная
-  if (shape === "wide") ratio = 1.5; // обычная прямоугольная
-  if (shape === "narrow") ratio = 2.2; // узкая вытянутая
+  let ratio = 1;
+  if (shape === "wide") ratio = 1.5;
+  if (shape === "narrow") ratio = 2.2;
 
   const width = Math.sqrt(area / ratio);
   const length = width * ratio;
@@ -467,35 +612,35 @@ function recalculatePresetSizes() {
   presetLengthInput.value = length.toFixed(1);
 }
 
-  presetAreaInput.addEventListener("input", recalculatePresetSizes);
-  presetShapeSelect.addEventListener("change", recalculatePresetSizes);
+presetAreaInput.addEventListener("input", recalculatePresetSizes);
+presetShapeSelect.addEventListener("change", recalculatePresetSizes);
 
-  btnCreatePreset.addEventListener("click", () => {
-    const widthM = parseFloat(presetWidthInput.value);
-    const lengthM = parseFloat(presetLengthInput.value);
+btnCreatePreset.addEventListener("click", () => {
+  const widthM = parseFloat(presetWidthInput.value);
+  const lengthM = parseFloat(presetLengthInput.value);
 
-    if (!widthM || !lengthM || widthM < 0.5 || lengthM < 0.5) return;
+  if (!widthM || !lengthM || widthM < 0.5 || lengthM < 0.5) return;
 
-    const wPx = widthM * state.scalePxPerMeter;
-    const hPx = lengthM * state.scalePxPerMeter;
+  const wPx = widthM * state.scalePxPerMeter;
+  const hPx = lengthM * state.scalePxPerMeter;
 
-    const offset = (state.rooms.length % 6) * 25;
-    const startX = 60 + offset;
-    const startY = 60 + offset;
+  const offset = (state.rooms.length % 6) * 25;
+  const startX = 60 + offset;
+  const startY = 60 + offset;
 
-    createRoom(
-      [
-        { x: startX, y: startY },
-        { x: startX + wPx, y: startY },
-        { x: startX + wPx, y: startY + hPx },
-        { x: startX, y: startY + hPx }
-      ],
-      `Комната ${state.rooms.length + 1}`,
-      "living"
-    );
+  createRoom(
+    [
+      { x: startX, y: startY },
+      { x: startX + wPx, y: startY },
+      { x: startX + wPx, y: startY + hPx },
+      { x: startX, y: startY + hPx }
+    ],
+    `Комната ${state.rooms.length + 1}`,
+    "living"
+  );
 
-    setMode("select");
-  });
+  setMode("select");
+});
 
 updateStats();
 renderInspector();
