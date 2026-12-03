@@ -405,10 +405,33 @@ canvas.addEventListener("dblclick", () => {
   render();
 });
 
-scaleInput.addEventListener("change", (e) => {
+  scaleInput.addEventListener("change", (e) => {
   const val = parseFloat(e.target.value);
-  if (val >= 20 && val <= 200) {
+  if (val >= 20 && val <= 200 && val !== state.scalePxPerMeter) {
+    const ratio = val / state.scalePxPerMeter;
     state.scalePxPerMeter = val;
+
+    for (const room of state.rooms) {
+      for (const pt of room.points) {
+        pt.x *= ratio;
+        pt.y *= ratio;
+      }
+    }
+
+    for (const pt of state.customPoints) {
+      pt.x *= ratio;
+      pt.y *= ratio;
+    }
+
+    if (state.rectStart) {
+      state.rectStart.x *= ratio;
+      state.rectStart.y *= ratio;
+    }
+    if (state.rectCurrent) {
+      state.rectCurrent.x *= ratio;
+      state.rectCurrent.y *= ratio;
+    }
+
     updateStats();
     renderInspector();
     render();
