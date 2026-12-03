@@ -10,6 +10,11 @@ const hintText = document.getElementById("hintText");
 const livingAreaEl = document.getElementById("livingArea");
 const totalAreaEl = document.getElementById("totalArea");
 const roomInspector = document.getElementById("roomInspector");
+const presetAreaInput = document.getElementById("presetAreaInput");
+const presetShapeSelect = document.getElementById("presetShapeSelect");
+const presetWidthInput = document.getElementById("presetWidthInput");
+const presetLengthInput = document.getElementById("presetLengthInput");
+const btnCreatePreset = document.getElementById("btnCreatePreset");
 
 const state = {
   mode: "select", // "select" | "rect" | "custom"
@@ -422,6 +427,52 @@ btnClear.addEventListener("click", () => {
   renderInspector();
   render();
 });
+
+function recalculatePresetSizes() {
+  const area = parseFloat(presetAreaInput.value);
+  if (!area || area <= 0) return;
+
+  const shape = presetShapeSelect.value;
+  let ratio = 1; // квадратная
+  if (shape === "wide") ratio = 1.5; // обычная прямоугольная
+  if (shape === "narrow") ratio = 2.2; // узкая вытянутая
+
+  const width = Math.sqrt(area / ratio);
+  const length = width * ratio;
+
+  presetWidthInput.value = width.toFixed(1);
+  presetLengthInput.value = length.toFixed(1);
+}
+
+  presetAreaInput.addEventListener("input", recalculatePresetSizes);
+  presetShapeSelect.addEventListener("change", recalculatePresetSizes);
+
+  btnCreatePreset.addEventListener("click", () => {
+    const widthM = parseFloat(presetWidthInput.value);
+    const lengthM = parseFloat(presetLengthInput.value);
+
+    if (!widthM || !lengthM || widthM < 0.5 || lengthM < 0.5) return;
+
+    const wPx = widthM * state.scalePxPerMeter;
+    const hPx = lengthM * state.scalePxPerMeter;
+
+    const offset = (state.rooms.length % 6) * 25;
+    const startX = 60 + offset;
+    const startY = 60 + offset;
+
+    createRoom(
+      [
+        { x: startX, y: startY },
+        { x: startX + wPx, y: startY },
+        { x: startX + wPx, y: startY + hPx },
+        { x: startX, y: startY + hPx }
+      ],
+      `Комната ${state.rooms.length + 1}`,
+      "living"
+    );
+
+    setMode("select");
+  });
 
 updateStats();
 renderInspector();
