@@ -3,23 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Планировщик помещений — прототип</title>
+  <title>Планировщик помещений</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app">
-    <aside class="sidebar left">
-      <h2>Инструменты</h2>
+  <div class="workspace">
+    <canvas id="planCanvas"></canvas>
 
-      <div class="tool-group">
-        <button id="btnSelect" class="tool-btn active">Выбор / перемещение</button>
-        <button id="btnRect" class="tool-btn">Прямоугольник</button>
-        <button id="btnCustom" class="tool-btn">Свой формат (точки)</button>
+    <!-- Кнопка возврата левой панели, когда она свёрнута -->
+    <button id="btnToggleLeft" class="floating-toggle left-toggle" type="button" title="Инструменты">
+      Меню
+    </button>
+
+    <!-- Левая панель инструментов -->
+    <aside id="leftPanel" class="panel panel-left">
+      <div class="panel-header">
+        <h2>Инструменты</h2>
+        <button id="btnHideLeft" class="icon-btn" type="button" title="Скрыть панель">✕</button>
       </div>
 
-      <p class="hint" id="hintText">
-        Режим выбора: кликните по комнате, чтобы выделить и перетащить её.
-      </p>
+      <div class="tool-buttons">
+        <button id="btnSelect" class="tool-btn active" type="button">Выбор / Перенос</button>
+        <button id="btnRect" class="tool-btn" type="button">Прямоугольник</button>
+        <button id="btnCustom" class="tool-btn" type="button">Свой формат (точки)</button>
+      </div>
 
       <div class="scale-box">
         <label for="scaleInput">Масштаб (пикселей в 1 метре):</label>
@@ -57,35 +64,29 @@
         <button id="btnCreatePreset" class="primary-btn" type="button">Построить комнату</button>
       </div>
 
-      <button id="btnClear" class="danger-btn">Очистить план</button>
+      <button id="btnClear" class="danger-btn" type="button">Очистить план</button>
+
+      <p id="hintText" class="hint-text">
+        Режим выбора: кликните по комнате, чтобы выделить и перетащить. Delete — удалить комнату.
+      </p>
     </aside>
 
-    <main class="canvas-wrap">
-      <canvas id="planCanvas" width="900" height="620"></canvas>
-    </main>
-
-    <aside class="sidebar right">
-      <h2>Площади</h2>
-      <div class="stats">
-        <div class="stat-row">
-          <span>Жилая площадь:</span>
-          <strong id="livingArea">0.00 м²</strong>
-        </div>
-        <div class="stat-row">
-          <span>Общая площадь:</span>
-          <strong id="totalArea">0.00 м²</strong>
-        </div>
+    <!-- Выезжающий правый инспектор комнаты -->
+    <aside id="rightPanel" class="panel panel-right hidden">
+      <div class="panel-header">
+        <h2>Свойства комнаты</h2>
+        <button id="btnHideRight" class="icon-btn" type="button" title="Скрыть панель">✕</button>
       </div>
-
-      <hr />
-
-      <h2>Комната и стены</h2>
+      <div class="stats-box">
+        <div><span>Жилая площадь:</span> <strong id="livingArea">0.00 м²</strong></div>
+        <div><span>Общая площадь:</span> <strong id="totalArea">0.00 м²</strong></div>
+      </div>
       <div id="roomInspector" class="empty-state">
         Выберите комнату на плане, чтобы настроить её тип и длины стен.
       </div>
     </aside>
   </div>
 
-  <script src="app.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
