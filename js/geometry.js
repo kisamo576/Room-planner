@@ -9,6 +9,19 @@ export function getRectBounds(points) {
     };
   }
   
+  export function getFractions(min, max) {
+    const span = max - min;
+    return [
+      min,
+      min + span / 4,
+      min + span / 3,
+      min + span / 2,
+      min + (span * 2) / 3,
+      min + (span * 3) / 4,
+      max
+    ];
+  }
+  
   export function getSnapDelta(movingEdges, otherRooms, threshold = 8) {
     let dx = 0;
     let dy = 0;
@@ -16,14 +29,20 @@ export function getRectBounds(points) {
     let bestDy = threshold + 1;
     const guides = [];
   
-    const otherBounds = otherRooms
+    const otherTargets = otherRooms
       .filter((r) => r.points.length >= 3)
-      .map((r) => getRectBounds(r.points));
+      .map((r) => {
+        const b = getRectBounds(r.points);
+        return {
+          xs: getFractions(b.left, b.right),
+          ys: getFractions(b.top, b.bottom)
+        };
+      });
   
-    for (const b of otherBounds) {
+    for (const t of otherTargets) {
       if (movingEdges.x) {
         for (const mx of movingEdges.x) {
-          for (const ox of [b.left, b.right]) {
+          for (const ox of t.xs) {
             const diff = ox - mx;
             const dist = Math.abs(diff);
             if (dist <= threshold && dist < bestDx) {
@@ -36,7 +55,7 @@ export function getRectBounds(points) {
   
       if (movingEdges.y) {
         for (const my of movingEdges.y) {
-          for (const oy of [b.top, b.bottom]) {
+          for (const oy of t.ys) {
             const diff = oy - my;
             const dist = Math.abs(diff);
             if (dist <= threshold && dist < bestDy) {
@@ -50,8 +69,8 @@ export function getRectBounds(points) {
   
     if (bestDx <= threshold && movingEdges.x) {
       const snappedX = movingEdges.x.map((x) => x + dx);
-      for (const b of otherBounds) {
-        for (const ox of [b.left, b.right]) {
+      for (const t of otherTargets) {
+        for (const ox of t.xs) {
           if (snappedX.some((sx) => Math.abs(sx - ox) < 0.5)) {
             guides.push({ type: "v", pos: ox });
           }
@@ -61,8 +80,8 @@ export function getRectBounds(points) {
   
     if (bestDy <= threshold && movingEdges.y) {
       const snappedY = movingEdges.y.map((y) => y + dy);
-      for (const b of otherBounds) {
-        for (const oy of [b.top, b.bottom]) {
+      for (const t of otherTargets) {
+        for (const oy of t.ys) {
           if (snappedY.some((sy) => Math.abs(sy - oy) < 0.5)) {
             guides.push({ type: "h", pos: oy });
           }
@@ -73,7 +92,7 @@ export function getRectBounds(points) {
     return { dx, dy, guides };
   }
   
-  export function polygonAreaMeters(points, scalePxPerMeter) {
+  export function polygonAreaPx2(points) {
     if (!points || points.length < 3) return 0;
     let sum = 0;
     for (let i = 0; i < points.length; i++) {
@@ -81,8 +100,11 @@ export function getRectBounds(points) {
       const next = points[(i + 1) % points.length];
       sum += curr.x * next.y - next.x * curr.y;
     }
-    const areaPx2 = Math.abs(sum) / 2;
-    return areaPx2 / (scalePxPerMeter * scalePxPerMeter);
+    return Math.abs(sum) / 2;
+  }
+  
+  export function polygonAreaMeters(points, scalePxPerMeter) {
+    return polygonAreaPx2(points) / (scalePxPerMeter * scalePxPerMeter);
   }
   
   export function pointInPolygon(pt, polygon) {

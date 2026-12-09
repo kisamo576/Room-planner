@@ -1,5 +1,11 @@
 import { state } from "./state.js";
-import { getRectBounds, getSnapDelta, pointInPolygon } from "./geometry.js";
+import {
+  getFractions,
+  getRectBounds,
+  getSnapDelta,
+  pointInPolygon,
+  polygonAreaPx2
+} from "./geometry.js";
 import { render } from "./render.js";
 import {
   dom,
@@ -92,6 +98,7 @@ function createRoom(points, name = "Комната", kind = "living") {
     id: "room_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
     name,
     kind,
+    locked: false,
     points
   };
   state.rooms.push(room);
@@ -132,20 +139,29 @@ canvas.addEventListener("mousedown", (evt) => {
   const pos = getMousePos(evt);
 
   if (state.mode === "select") {
+    const hits = [];
     for (let i = state.rooms.length - 1; i >= 0; i--) {
       const room = state.rooms[i];
       if (pointInPolygon(pos, room.points)) {
-        bringRoomToFront(room.id);
-        state.selectedRoomId = room.id;
-        state.draggingRoomId = room.id;
-        state.dragOffset = { x: pos.x, y: pos.y };
-        setRightPanelVisible(true);
-        refreshUi();
-        render(canvas, ctx, state);
-        return;
+        hits.push({ room, area: polygonAreaPx2(room.points) });
       }
     }
+
+    if (hits.length > 0) {
+      hits.sort((a, b) => a.area - b.area);
+      const targetRoom = hits[0].room;
+      bringRoomToFront(targetRoom.id);
+      state.selectedRoomId = targetRoom.id;
+      state.draggingRoomId = targetRoom.locked ? null : targetRoom.id;
+      state.dragOffset = { x: pos.x, y: pos.y };
+      setRightPanelVisible(true);
+      refreshUi();
+      render(canvas, ctx, state);
+      return;
+    }
+
     state.selectedRoomId = null;
+    state.draggingRoomId = null;
     setRightPanelVisible(false);
     refreshUi();
     render(canvas, ctx, state);
@@ -160,7 +176,7 @@ canvas.addEventListener("mousemove", (evt) => {
 
   if (state.mode === "select" && state.draggingRoomId) {
     const room = state.rooms.find((r) => r.id === state.draggingRoomId);
-    if (!room) return;
+    if (!room || room.locked) return;
     const dx = pos.x - state.dragOffset.x;
     const dy = pos.y - state.dragOffset.y;
 
@@ -172,7 +188,10 @@ canvas.addEventListener("mousemove", (evt) => {
     const others = state.rooms.filter((r) => r.id !== room.id);
     const bounds = getRectBounds(room.points);
     const snap = getSnapDelta(
-      { x: [bounds.left, bounds.right], y: [bounds.top, bounds.bottom] },
+      {
+        x: getFractions(bounds.left, bounds.right),
+        y: getFractions(bounds.top, bounds.bottom)
+      },
       others
     );
 

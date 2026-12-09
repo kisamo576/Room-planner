@@ -71,10 +71,11 @@ export function render(canvas, ctx, state) {
     const cy = (minY + maxY) / 2;
 
     const areaText = `${polygonAreaMeters(room.points, state.scalePxPerMeter).toFixed(1)} м²`;
+    const titleText = room.locked ? `🔒 ${room.name}` : room.name;
     ctx.fillStyle = "#0f172a";
     ctx.font = "bold 13px Arial";
     ctx.textAlign = "center";
-    ctx.fillText(room.name, cx, cy - 4);
+    ctx.fillText(titleText, cx, cy - 4);
     ctx.font = "12px Arial";
     ctx.fillStyle = "#475569";
     ctx.fillText(areaText, cx, cy + 13);

@@ -87,6 +87,12 @@ export function renderInspector(state, callbacks) {
       <span>Площадь комнаты: <strong>${area} м²</strong></span>
     </div>
     <div class="room-field">
+      <label>
+        <input id="roomLockInput" type="checkbox" ${room.locked ? "checked" : ""} />
+        Закрепить
+      </label>
+    </div>
+    <div class="room-field">
       <span>Длины стен (м):</span>
       <div class="walls-list">${wallsHtml}</div>
     </div>
@@ -95,6 +101,11 @@ export function renderInspector(state, callbacks) {
 
   document.getElementById("roomNameInput").addEventListener("input", (e) => {
     room.name = e.target.value || "Комната";
+    callbacks.onRedraw();
+  });
+
+  document.getElementById("roomLockInput").addEventListener("change", (e) => {
+    room.locked = e.target.checked;
     callbacks.onRedraw();
   });
 
