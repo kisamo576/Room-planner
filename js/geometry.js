@@ -119,3 +119,55 @@ export function getRectBounds(points) {
     }
     return inside;
   }
+
+  export function snapOrthoPoint(fromPt, toPt, threshold = 10) {
+    const dx = Math.abs(toPt.x - fromPt.x);
+    const dy = Math.abs(toPt.y - fromPt.y);
+  
+    if (dx <= threshold && dy > threshold) {
+      return {
+        point: { x: fromPt.x, y: toPt.y },
+        guide: { type: "v", pos: fromPt.x }
+      };
+    }
+  
+    if (dy <= threshold && dx > threshold) {
+      return {
+        point: { x: toPt.x, y: fromPt.y },
+        guide: { type: "h", pos: fromPt.y }
+      };
+    }
+  
+    return { point: toPt, guide: null };
+  }
+
+  export function snapToReferenceCoords(pt, refPoints, threshold = 8) {
+    let x = pt.x;
+    let y = pt.y;
+    let bestDx = threshold + 1;
+    let bestDy = threshold + 1;
+    const guides = [];
+  
+    for (const rp of refPoints) {
+      const dx = Math.abs(rp.x - pt.x);
+      if (dx <= threshold && dx < bestDx) {
+        bestDx = dx;
+        x = rp.x;
+      }
+  
+      const dy = Math.abs(rp.y - pt.y);
+      if (dy <= threshold && dy < bestDy) {
+        bestDy = dy;
+        y = rp.y;
+      }
+    }
+  
+    if (bestDx <= threshold) {
+      guides.push({ type: "v", pos: x });
+    }
+    if (bestDy <= threshold) {
+      guides.push({ type: "h", pos: y });
+    }
+  
+    return { point: { x, y }, guides };
+  }

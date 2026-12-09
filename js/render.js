@@ -1,49 +1,34 @@
 import { polygonAreaMeters } from "./geometry.js";
 
-function drawGrid(canvas, ctx) {
-  const step = 20;
-  ctx.strokeStyle = "#f1f5f9";
+function drawGrid(ctx, width, height, step = 20) {
+  ctx.save();
+  ctx.strokeStyle = "#eef2f6";
   ctx.lineWidth = 1;
 
-  for (let x = 0; x <= canvas.width; x += step) {
+  for (let x = 0; x <= width; x += step) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, canvas.height);
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, height);
     ctx.stroke();
   }
-  for (let y = 0; y <= canvas.height; y += step) {
+
+  for (let y = 0; y <= height; y += step) {
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(canvas.width, y);
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(width, y + 0.5);
     ctx.stroke();
   }
+
+  ctx.restore();
 }
 
 export function render(canvas, ctx, state) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawGrid(canvas, ctx);
-
-  if (state.snapGuides.length > 0) {
-    ctx.save();
-    ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    for (const g of state.snapGuides) {
-      ctx.beginPath();
-      if (g.type === "v") {
-        ctx.moveTo(g.pos, 0);
-        ctx.lineTo(g.pos, canvas.height);
-      } else {
-        ctx.moveTo(0, g.pos);
-        ctx.lineTo(canvas.width, g.pos);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  drawGrid(ctx, canvas.width, canvas.height, 20);
 
   for (const room of state.rooms) {
-    if (room.points.length < 3) continue;
+    if (!room.points || room.points.length < 3) continue;
+
     const isSelected = room.id === state.selectedRoomId;
 
     ctx.beginPath();
@@ -103,11 +88,127 @@ export function render(canvas, ctx, state) {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    for (const pt of state.customPoints) {
+    if (state.customCurrent) {
+      const lastPt = state.customPoints[state.customPoints.length - 1];
+      ctx.save();
+      ctx.strokeStyle = "#2563eb";
+      ctx.setLineDash([5, 5]);
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
-      ctx.fillStyle = "#2563eb";
+      ctx.moveTo(lastPt.x, lastPt.y);
+      ctx.lineTo(state.customCurrent.x, state.customCurrent.y);
+      ctx.stroke();
+      ctx.restore();
+
+      const lenPx = Math.hypot(
+        state.customCurrent.x - lastPt.x,
+        state.customCurrent.y - lastPt.y
+      );
+      const lenMeters = (lenPx / state.scalePxPerMeter).toFixed(2);
+      const mx = (lastPt.x + state.customCurrent.x) / 2;
+      const my = (lastPt.y + state.customCurrent.y) / 2;
+
+      ctx.save();
+      ctx.font = "bold 12px Arial";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const label = `${lenMeters} м`;
+      const padX = 6;
+      const textW = ctx.measureText(label).width;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.fillRect(mx - textW / 2 - padX, my - 18, textW + padX * 2, 18);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mx - textW / 2 - padX, my - 18, textW + padX * 2, 18);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillText(label, mx, my - 9);
+      ctx.restore();
+
+      // Точка на курсоре, чтобы было чётко видно, куда поставится следующая вершина
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(state.customCurrent.x, state.customCurrent.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
       ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#2563eb";
+      ctx.stroke();
+      ctx.restore();
     }
+
+    for (let i = 0; i < state.customPoints.length; i++) {
+      const pt = state.customPoints[i];
+      const isFirst = i === 0;
+      const canClose = isFirst && state.customPoints.length >= 3;
+
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, canClose ? 7 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = canClose ? "#16a34a" : "#2563eb";
+      ctx.fill();
+
+      if (canClose) {
+        ctx.save();
+        ctx.strokeStyle = "#16a34a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  if (state.mode === "custom" && state.angleGuide) {
+    ctx.save();
+    ctx.strokeStyle = "#2563eb";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    if (state.angleGuide.type === "v") {
+      ctx.moveTo(state.angleGuide.pos, 0);
+      ctx.lineTo(state.angleGuide.pos, canvas.height);
+    } else {
+      ctx.moveTo(0, state.angleGuide.pos);
+      ctx.lineTo(canvas.width, state.angleGuide.pos);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (state.snapGuides && state.snapGuides.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = "#f97316";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    for (const g of state.snapGuides) {
+      ctx.beginPath();
+      if (g.type === "v") {
+        ctx.moveTo(g.pos, 0);
+        ctx.lineTo(g.pos, canvas.height);
+      } else {
+        ctx.moveTo(0, g.pos);
+        ctx.lineTo(canvas.width, g.pos);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (state.mode === "custom" && state.customGuides && state.customGuides.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = "#0ea5e9";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    for (const g of state.customGuides) {
+      ctx.beginPath();
+      if (g.type === "v") {
+        ctx.moveTo(g.pos, 0);
+        ctx.lineTo(g.pos, canvas.height);
+      } else {
+        ctx.moveTo(0, g.pos);
+        ctx.lineTo(canvas.width, g.pos);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 }

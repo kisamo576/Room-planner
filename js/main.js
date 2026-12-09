@@ -4,7 +4,9 @@ import {
   getRectBounds,
   getSnapDelta,
   pointInPolygon,
-  polygonAreaPx2
+  polygonAreaPx2,
+  snapOrthoPoint,
+  snapToReferenceCoords
 } from "./geometry.js";
 import { render } from "./render.js";
 import {
@@ -17,6 +19,8 @@ import {
 
 const canvas = document.getElementById("planCanvas");
 const ctx = canvas.getContext("2d");
+const CLOSE_RADIUS_PX = 14;
+const MIN_POINT_DIST_PX = 5;
 
 function syncCanvasSize() {
   canvas.width = canvas.clientWidth;
@@ -42,6 +46,9 @@ function setMode(newMode) {
   state.rectStart = null;
   state.rectCurrent = null;
   state.customPoints = [];
+  state.customCurrent = null;
+  state.angleGuide = null;
+  state.customGuides = [];
   state.draggingRoomId = null;
   state.snapGuides = [];
 
@@ -57,7 +64,7 @@ function setMode(newMode) {
       "Прямоугольник: зажмите левую кнопку мыши и потяните, чтобы задать комнату.";
   } else {
     dom.hintText.textContent =
-      "Свой формат: кликайте вершины. Двойной клик завершает комнату (нужно минимум 3 точки).";
+      "Свой формат: ставьте точки кликом. Кликните по первой точке (от 3 точек), чтобы замкнуть комнату.";
   }
 
   render(canvas, ctx, state);
@@ -69,6 +76,55 @@ function getMousePos(evt) {
     x: evt.clientX - rect.left,
     y: evt.clientY - rect.top
   };
+}
+
+function resolveCustomPoint(pos) {
+  if (state.customPoints.length >= 3) {
+    const firstPt = state.customPoints[0];
+    if (Math.hypot(pos.x - firstPt.x, pos.y - firstPt.y) <= CLOSE_RADIUS_PX) {
+      return {
+        point: { x: firstPt.x, y: firstPt.y },
+        angleGuide: null,
+        refGuides: [],
+        closes: true
+      };
+    }
+  }
+
+  let candidate = pos;
+  let angleGuide = null;
+
+  if (state.customPoints.length > 0) {
+    const lastPt = state.customPoints[state.customPoints.length - 1];
+    const ortho = snapOrthoPoint(lastPt, pos);
+    candidate = ortho.point;
+    angleGuide = ortho.guide;
+  }
+
+  const refSnap = snapToReferenceCoords(candidate, state.customPoints);
+  return {
+    point: refSnap.point,
+    angleGuide,
+    refGuides: refSnap.guides,
+    closes: false
+  };
+}
+
+function finishCustomRoom() {
+  if (state.customPoints.length >= 3) {
+    createRoom(
+      state.customPoints.map((p) => ({ x: p.x, y: p.y })),
+      `Комната ${state.rooms.length + 1}`,
+      "living"
+    );
+    setMode("select");
+    return;
+  }
+  state.customPoints = [];
+  state.customCurrent = null;
+  state.angleGuide = null;
+  state.customGuides = [];
+  render(canvas, ctx, state);
 }
 
 function bringRoomToFront(roomId) {
@@ -210,6 +266,12 @@ canvas.addEventListener("mousemove", (evt) => {
   } else if (state.mode === "rect" && state.rectStart) {
     state.rectCurrent = pos;
     render(canvas, ctx, state);
+  } else if (state.mode === "custom" && state.customPoints.length > 0) {
+    const resolved = resolveCustomPoint(pos);
+    state.customCurrent = resolved.point;
+    state.angleGuide = resolved.angleGuide;
+    state.customGuides = resolved.refGuides;
+    render(canvas, ctx, state);
   }
 });
 
@@ -247,21 +309,30 @@ canvas.addEventListener("mouseup", (evt) => {
 canvas.addEventListener("click", (evt) => {
   if (state.mode !== "custom") return;
   const pos = getMousePos(evt);
-  state.customPoints.push(pos);
+  const resolved = resolveCustomPoint(pos);
+
+  if (resolved.closes) {
+    finishCustomRoom();
+    return;
+  }
+
+  if (state.customPoints.length > 0) {
+    const lastPt = state.customPoints[state.customPoints.length - 1];
+    if (Math.hypot(resolved.point.x - lastPt.x, resolved.point.y - lastPt.y) < MIN_POINT_DIST_PX) {
+      return;
+    }
+  }
+
+  state.customPoints.push(resolved.point);
+  state.customCurrent = resolved.point;
+  state.angleGuide = resolved.angleGuide;
+  state.customGuides = resolved.refGuides;
   render(canvas, ctx, state);
 });
 
-canvas.addEventListener("dblclick", () => {
+canvas.addEventListener("dblclick", (evt) => {
   if (state.mode !== "custom") return;
-  if (state.customPoints.length >= 3) {
-    createRoom(
-      [...state.customPoints],
-      `Комната ${state.rooms.length + 1}`,
-      "living"
-    );
-  }
-  state.customPoints = [];
-  render(canvas, ctx, state);
+  evt.preventDefault();
 });
 
 document.addEventListener("keydown", (evt) => {

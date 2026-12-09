@@ -8,5 +8,8 @@ export const state = {
     rectStart: null,
     rectCurrent: null,
     customPoints: [],
+    customCurrent: null,
+    angleGuide: null,
+    customGuides: [],
     snapGuides: []
   };
