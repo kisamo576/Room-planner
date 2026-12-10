@@ -47,7 +47,36 @@ export function updateStats(state) {
 }
 
 export function renderInspector(state, callbacks) {
-  const room = state.rooms.find((r) => r.id === state.selectedRoomId);
+  const selectedIds = state.selectedRoomIds || [];
+
+  if (selectedIds.length > 1) {
+    const selectedRooms = state.rooms.filter((r) => selectedIds.includes(r.id));
+    const groupArea = selectedRooms
+      .reduce((sum, r) => sum + polygonAreaMeters(r.points, state.scalePxPerMeter), 0)
+      .toFixed(2);
+
+    dom.roomInspector.className = "";
+    dom.roomInspector.innerHTML = `
+      <div class="room-field">
+        <span>Выделено комнат: <strong>${selectedRooms.length}</strong></span>
+      </div>
+      <div class="room-field">
+        <span>Суммарная площадь группы: <strong>${groupArea} м²</strong></span>
+      </div>
+      <p class="hint-text" style="margin-bottom: 10px;">
+        Потяните любую комнату из группы, чтобы сдвинуть их вместе (закреплённые останутся на месте).
+      </p>
+      <button id="deleteGroupBtn" class="danger-btn" type="button">Удалить выделенные (${selectedRooms.length})</button>
+    `;
+
+    document.getElementById("deleteGroupBtn").addEventListener("click", () => {
+      callbacks.onDeleteSelectedGroup();
+    });
+    return;
+  }
+
+  const singleId = selectedIds[0] || state.selectedRoomId;
+  const room = state.rooms.find((r) => r.id === singleId);
   if (!room) {
     dom.roomInspector.className = "empty-state";
     dom.roomInspector.textContent = "Выберите комнату на плане, чтобы настроить её тип и длины стен.";

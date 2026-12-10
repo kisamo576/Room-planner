@@ -37,8 +37,15 @@ function refreshUi() {
       render(canvas, ctx, state);
     },
     onWallLengthChange: (room, idx, val) => setWallLengthMeters(room, idx, val),
-    onDeleteRoom: (roomId) => deleteRoomById(roomId)
+    onDeleteRoom: (roomId) => deleteRoomById(roomId),
+    onDeleteSelectedGroup: () => deleteSelectedGroup()
   });
+}
+
+function setSelection(ids) {
+  state.selectedRoomIds = [...ids];
+  state.selectedRoomId = ids.length > 0 ? ids[ids.length - 1] : null;
+  setRightPanelVisible(ids.length > 0);
 }
 
 function setMode(newMode) {
@@ -50,6 +57,8 @@ function setMode(newMode) {
   state.angleGuide = null;
   state.customGuides = [];
   state.draggingRoomId = null;
+  state.selectionBoxStart = null;
+  state.selectionBoxCurrent = null;
   state.snapGuides = [];
 
   dom.btnSelect.classList.toggle("active", newMode === "select");
@@ -58,7 +67,7 @@ function setMode(newMode) {
 
   if (newMode === "select") {
     dom.hintText.textContent =
-      "Режим выбора: кликните по комнате, чтобы выделить и перетащить. Delete — удалить комнату.";
+      "Выбор: клик или рамка по пустому месту, Shift+клик — добавить в группу. Delete — удалить.";
   } else if (newMode === "rect") {
     dom.hintText.textContent =
       "Прямоугольник: зажмите левую кнопку мыши и потяните, чтобы задать комнату.";
@@ -138,13 +147,23 @@ function bringRoomToFront(roomId) {
 function deleteRoomById(roomId) {
   if (!roomId) return;
   state.rooms = state.rooms.filter((r) => r.id !== roomId);
-  if (state.selectedRoomId === roomId) {
-    state.selectedRoomId = null;
-    setRightPanelVisible(false);
-  }
+  const nextIds = (state.selectedRoomIds || []).filter((id) => id !== roomId);
+  setSelection(nextIds);
   if (state.draggingRoomId === roomId) {
     state.draggingRoomId = null;
   }
+  refreshUi();
+  render(canvas, ctx, state);
+}
+
+function deleteSelectedGroup() {
+  const ids = new Set(state.selectedRoomIds || []);
+  if (ids.size === 0 && state.selectedRoomId) ids.add(state.selectedRoomId);
+  if (ids.size === 0) return;
+
+  state.rooms = state.rooms.filter((r) => !ids.has(r.id));
+  state.draggingRoomId = null;
+  setSelection([]);
   refreshUi();
   render(canvas, ctx, state);
 }
@@ -158,8 +177,7 @@ function createRoom(points, name = "Комната", kind = "living") {
     points
   };
   state.rooms.push(room);
-  state.selectedRoomId = room.id;
-  setRightPanelVisible(true);
+  setSelection([room.id]);
   refreshUi();
   render(canvas, ctx, state);
 }
@@ -206,19 +224,44 @@ canvas.addEventListener("mousedown", (evt) => {
     if (hits.length > 0) {
       hits.sort((a, b) => a.area - b.area);
       const targetRoom = hits[0].room;
-      bringRoomToFront(targetRoom.id);
-      state.selectedRoomId = targetRoom.id;
-      state.draggingRoomId = targetRoom.locked ? null : targetRoom.id;
+
+      if (evt.shiftKey) {
+        const current = new Set(state.selectedRoomIds || []);
+        if (current.has(targetRoom.id)) {
+          current.delete(targetRoom.id);
+        } else {
+          current.add(targetRoom.id);
+        }
+        setSelection([...current]);
+        state.draggingRoomId = null;
+        refreshUi();
+        render(canvas, ctx, state);
+        return;
+      }
+
+      if (!state.selectedRoomIds.includes(targetRoom.id)) {
+        bringRoomToFront(targetRoom.id);
+        setSelection([targetRoom.id]);
+      } else {
+        state.selectedRoomId = targetRoom.id;
+      }
+
+      const movableSelected = state.rooms.filter(
+        (r) => state.selectedRoomIds.includes(r.id) && !r.locked
+      );
+      state.draggingRoomId = movableSelected.length > 0 ? targetRoom.id : null;
       state.dragOffset = { x: pos.x, y: pos.y };
-      setRightPanelVisible(true);
       refreshUi();
       render(canvas, ctx, state);
       return;
     }
 
-    state.selectedRoomId = null;
+    if (!evt.shiftKey) {
+      setSelection([]);
+    }
     state.draggingRoomId = null;
-    setRightPanelVisible(false);
+    state.selectionBoxStart = pos;
+    state.selectionBoxCurrent = pos;
     refreshUi();
     render(canvas, ctx, state);
   } else if (state.mode === "rect") {
@@ -230,19 +273,30 @@ canvas.addEventListener("mousedown", (evt) => {
 canvas.addEventListener("mousemove", (evt) => {
   const pos = getMousePos(evt);
 
-  if (state.mode === "select" && state.draggingRoomId) {
-    const room = state.rooms.find((r) => r.id === state.draggingRoomId);
-    if (!room || room.locked) return;
+  if (state.mode === "select" && state.selectionBoxStart) {
+    state.selectionBoxCurrent = pos;
+    render(canvas, ctx, state);
+  } else if (state.mode === "select" && state.draggingRoomId) {
+    const movingRooms = state.rooms.filter(
+      (r) => state.selectedRoomIds.includes(r.id) && !r.locked
+    );
+    if (movingRooms.length === 0) return;
+
     const dx = pos.x - state.dragOffset.x;
     const dy = pos.y - state.dragOffset.y;
 
-    for (const pt of room.points) {
-      pt.x += dx;
-      pt.y += dy;
+    for (const r of movingRooms) {
+      for (const pt of r.points) {
+        pt.x += dx;
+        pt.y += dy;
+      }
     }
 
-    const others = state.rooms.filter((r) => r.id !== room.id);
-    const bounds = getRectBounds(room.points);
+    const movingIds = new Set(movingRooms.map((r) => r.id));
+    const others = state.rooms.filter((r) => !movingIds.has(r.id));
+    const groupPoints = movingRooms.flatMap((r) => r.points);
+    const bounds = getRectBounds(groupPoints);
+
     const snap = getSnapDelta(
       {
         x: getFractions(bounds.left, bounds.right),
@@ -252,9 +306,11 @@ canvas.addEventListener("mousemove", (evt) => {
     );
 
     if (snap.dx !== 0 || snap.dy !== 0) {
-      for (const pt of room.points) {
-        pt.x += snap.dx;
-        pt.y += snap.dy;
+      for (const r of movingRooms) {
+        for (const pt of r.points) {
+          pt.x += snap.dx;
+          pt.y += snap.dy;
+        }
       }
       state.dragOffset = { x: pos.x + snap.dx, y: pos.y + snap.dy };
     } else {
@@ -277,6 +333,33 @@ canvas.addEventListener("mousemove", (evt) => {
 
 canvas.addEventListener("mouseup", (evt) => {
   if (state.mode === "select") {
+    if (state.selectionBoxStart && state.selectionBoxCurrent) {
+      const x1 = Math.min(state.selectionBoxStart.x, state.selectionBoxCurrent.x);
+      const y1 = Math.min(state.selectionBoxStart.y, state.selectionBoxCurrent.y);
+      const x2 = Math.max(state.selectionBoxStart.x, state.selectionBoxCurrent.x);
+      const y2 = Math.max(state.selectionBoxStart.y, state.selectionBoxCurrent.y);
+
+      state.selectionBoxStart = null;
+      state.selectionBoxCurrent = null;
+
+      if (x2 - x1 > 6 || y2 - y1 > 6) {
+        const hitIds = state.rooms
+          .filter((r) => {
+            const b = getRectBounds(r.points);
+            return b.right >= x1 && b.left <= x2 && b.bottom >= y1 && b.top <= y2;
+          })
+          .map((r) => r.id);
+
+        if (evt.shiftKey) {
+          const merged = new Set([...(state.selectedRoomIds || []), ...hitIds]);
+          setSelection([...merged]);
+        } else {
+          setSelection(hitIds);
+        }
+        refreshUi();
+      }
+    }
+
     state.draggingRoomId = null;
     state.snapGuides = [];
     render(canvas, ctx, state);
@@ -339,9 +422,9 @@ document.addEventListener("keydown", (evt) => {
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
 
-  if ((evt.key === "Delete" || evt.key === "Backspace") && state.selectedRoomId) {
+  if ((evt.key === "Delete" || evt.key === "Backspace") && (state.selectedRoomIds?.length > 0 || state.selectedRoomId)) {
     evt.preventDefault();
-    deleteRoomById(state.selectedRoomId);
+    deleteSelectedGroup();
   }
 });
 
@@ -387,9 +470,8 @@ dom.btnHideRight.addEventListener("click", () => setRightPanelVisible(false));
 
 dom.btnClear.addEventListener("click", () => {
   state.rooms = [];
-  state.selectedRoomId = null;
   state.customPoints = [];
-  setRightPanelVisible(false);
+  setSelection([]);
   refreshUi();
   render(canvas, ctx, state);
 });

@@ -26,10 +26,13 @@ export function render(canvas, ctx, state) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawGrid(ctx, canvas.width, canvas.height, 20);
 
+  const selectedSet = new Set(state.selectedRoomIds || []);
+  if (state.selectedRoomId) selectedSet.add(state.selectedRoomId);
+
   for (const room of state.rooms) {
     if (!room.points || room.points.length < 3) continue;
 
-    const isSelected = room.id === state.selectedRoomId;
+    const isSelected = selectedSet.has(room.id);
 
     ctx.beginPath();
     ctx.moveTo(room.points[0].x, room.points[0].y);
@@ -64,6 +67,22 @@ export function render(canvas, ctx, state) {
     ctx.font = "12px Arial";
     ctx.fillStyle = "#475569";
     ctx.fillText(areaText, cx, cy + 13);
+  }
+
+  if (state.mode === "select" && state.selectionBoxStart && state.selectionBoxCurrent) {
+    const x = Math.min(state.selectionBoxStart.x, state.selectionBoxCurrent.x);
+    const y = Math.min(state.selectionBoxStart.y, state.selectionBoxCurrent.y);
+    const w = Math.abs(state.selectionBoxCurrent.x - state.selectionBoxStart.x);
+    const h = Math.abs(state.selectionBoxCurrent.y - state.selectionBoxStart.y);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(37, 99, 235, 0.08)";
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = "#2563eb";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
   }
 
   if (state.mode === "rect" && state.rectStart && state.rectCurrent) {
@@ -123,7 +142,6 @@ export function render(canvas, ctx, state) {
       ctx.fillText(label, mx, my - 9);
       ctx.restore();
 
-      // Точка на курсоре, чтобы было чётко видно, куда поставится следующая вершина
       ctx.save();
       ctx.beginPath();
       ctx.arc(state.customCurrent.x, state.customCurrent.y, 4.5, 0, Math.PI * 2);
