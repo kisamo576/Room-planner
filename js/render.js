@@ -1,4 +1,4 @@
-import { getRectBounds, polygonAreaMeters } from "./geometry.js";
+import { buildRoomShapePoints, getRectBounds, polygonAreaMeters } from "./geometry.js";
 
 function drawCleanGrid(ctx, width, height, scalePxPerMeter, panOffset) {
   const step = Math.max(18, scalePxPerMeter);
@@ -24,6 +24,27 @@ function drawCleanGrid(ctx, width, height, scalePxPerMeter, panOffset) {
   }
 
   ctx.restore();
+}
+
+export function getWallHandlesForRoom(room) {
+  if (!room || !room.points || room.points.length < 3 || room.locked) return [];
+  const handles = [];
+  for (let i = 0; i < room.points.length; i++) {
+    const a = room.points[i];
+    const b = room.points[(i + 1) % room.points.length];
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    handles.push({
+      roomId: room.id,
+      edgeIndex: i,
+      x: mx,
+      y: my,
+      angle,
+      radius: 7
+    });
+  }
+  return handles;
 }
 
 export function getSelectionRotateHandle(state) {
@@ -97,6 +118,32 @@ export function render(canvas, ctx, state) {
     ctx.fillText(areaText, cx, cy + 13);
   }
 
+  // Ручки перетаскивания стен для одиночной выбранной комнаты
+  if (state.mode === "select" && selectedSet.size === 1) {
+    const singleId = [...selectedSet][0];
+    const singleRoom = state.rooms.find((r) => r.id === singleId);
+    const wallHandles = getWallHandlesForRoom(singleRoom);
+
+    for (const h of wallHandles) {
+      const isActiveWall =
+        state.draggingWall &&
+        state.draggingWall.roomId === h.roomId &&
+        state.draggingWall.edgeIndex === h.edgeIndex;
+
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.rotate(h.angle);
+      ctx.fillStyle = isActiveWall ? "#2da69f" : "#182026";
+      ctx.strokeStyle = "#2da69f";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-10, -4.5, 20, 9, 4.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   const rotHandle = getSelectionRotateHandle(state);
   if (rotHandle && state.mode === "select") {
     ctx.save();
@@ -150,42 +197,25 @@ export function render(canvas, ctx, state) {
     ctx.restore();
   }
 
-  if (state.mode === "select" && state.selectionBoxStart && state.selectionBoxCurrent) {
-    const x = Math.min(state.selectionBoxStart.x, state.selectionBoxCurrent.x);
-    const y = Math.min(state.selectionBoxStart.y, state.selectionBoxCurrent.y);
-    const w = Math.abs(state.selectionBoxCurrent.x - state.selectionBoxStart.x);
-    const h = Math.abs(state.selectionBoxCurrent.y - state.selectionBoxStart.y);
-
-    ctx.save();
-    ctx.fillStyle = "rgba(27, 122, 117, 0.12)";
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = "#1b7a75";
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([5, 4]);
-    ctx.strokeRect(x, y, w, h);
-    ctx.restore();
-  }
-
-  if ((state.mode === "rect" || state.mode === "triangle") && state.rectStart && state.rectCurrent) {
+  const shapeModes = ["rect", "triangle", "l_shape", "u_shape", "trapezoid", "corridor"];
+  if (shapeModes.includes(state.mode) && state.rectStart && state.rectCurrent) {
     const x1 = Math.min(state.rectStart.x, state.rectCurrent.x);
     const y1 = Math.min(state.rectStart.y, state.rectCurrent.y);
     const x2 = Math.max(state.rectStart.x, state.rectCurrent.x);
     const y2 = Math.max(state.rectStart.y, state.rectCurrent.y);
+    const pts = buildRoomShapePoints(state.mode, x1, y1, x2, y2);
 
     ctx.save();
     ctx.strokeStyle = "#1b7a75";
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
-    if (state.mode === "rect") {
-      ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-    } else {
-      ctx.beginPath();
-      ctx.moveTo((x1 + x2) / 2, y1);
-      ctx.lineTo(x2, y2);
-      ctx.lineTo(x1, y2);
-      ctx.closePath();
-      ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].x, pts[i].y);
     }
+    ctx.closePath();
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -286,9 +316,9 @@ export function render(canvas, ctx, state) {
 
   if (state.snapGuides && state.snapGuides.length > 0) {
     ctx.save();
-    ctx.strokeStyle = "#2563eb";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "#2da69f";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 4]);
     for (const g of state.snapGuides) {
       ctx.beginPath();
       if (g.type === "v") {

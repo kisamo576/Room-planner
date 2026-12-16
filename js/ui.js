@@ -8,6 +8,10 @@ export const dom = {
   btnHideRight: document.getElementById("btnHideRight"),
   btnSelect: document.getElementById("btnSelect"),
   btnRect: document.getElementById("btnRect"),
+  btnLShape: document.getElementById("btnLShape"),
+  btnUShape: document.getElementById("btnUShape"),
+  btnTrapezoid: document.getElementById("btnTrapezoid"),
+  btnCorridor: document.getElementById("btnCorridor"),
   btnTriangle: document.getElementById("btnTriangle"),
   btnCustom: document.getElementById("btnCustom"),
   btnFurniture: document.getElementById("btnFurniture"),
@@ -53,6 +57,15 @@ export function renderInspector(state, callbacks) {
       .reduce((sum, r) => sum + polygonAreaMeters(r.points, state.scalePxPerMeter), 0)
       .toFixed(2);
 
+    const canLinkPair = selectedRooms.length === 2;
+    const isLinked =
+      canLinkPair &&
+      (state.wallLinks || []).some(
+        (l) =>
+          (l.roomAId === selectedRooms[0].id && l.roomBId === selectedRooms[1].id) ||
+          (l.roomAId === selectedRooms[1].id && l.roomBId === selectedRooms[0].id)
+      );
+
     dom.roomInspector.className = "";
     dom.roomInspector.innerHTML = `
       <div class="room-field">
@@ -61,6 +74,17 @@ export function renderInspector(state, callbacks) {
       <div class="room-field">
         <span>Площадь: <strong>${groupArea} м²</strong></span>
       </div>
+      ${
+        canLinkPair
+          ? `
+          <div class="room-field">
+            <button id="toggleWallLinkBtn" type="button">
+              ${isLinked ? "✂️ Развязать стены" : "🔗 Связать стены"}
+            </button>
+          </div>
+        `
+          : ""
+      }
       <div class="room-field">
         <span>Поворот группы</span>
         <div class="rotate-row">
@@ -70,6 +94,16 @@ export function renderInspector(state, callbacks) {
       </div>
       <button id="deleteGroupBtn" class="danger-btn" type="button">Удалить (${selectedRooms.length})</button>
     `;
+
+    if (canLinkPair) {
+      document.getElementById("toggleWallLinkBtn").addEventListener("click", () => {
+        if (isLinked) {
+          callbacks.onUnlinkWalls(selectedRooms[0].id, selectedRooms[1].id);
+        } else {
+          callbacks.onLinkWalls(selectedRooms[0].id, selectedRooms[1].id);
+        }
+      });
+    }
 
     document.getElementById("rotGroupLeftBtn").addEventListener("click", () => {
       callbacks.onRotateSelection(-Math.PI / 2);

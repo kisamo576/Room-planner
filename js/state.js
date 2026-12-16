@@ -1,12 +1,14 @@
 export const state = {
-  mode: "select", // "select" | "rect" | "triangle" | "custom"
+  mode: "select", // "select" | "rect" | "triangle" | "l_shape" | "u_shape" | "trapezoid" | "corridor" | "custom"
   scalePxPerMeter: 60,
   panOffset: { x: 0, y: 0 },
   rooms: [],
+  wallLinks: [],
   selectedRoomId: null,
   selectedRoomIds: [],
   selectedWallIndex: 0,
   draggingRoomId: null,
+  draggingWall: null,
   panningCanvas: false,
   rotatingRooms: false,
   rotatePivot: null,
