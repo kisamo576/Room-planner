@@ -1,18 +1,26 @@
 export const state = {
-    mode: "select", // "select" | "rect" | "custom"
-    scalePxPerMeter: 60,
-    rooms: [],
-    selectedRoomId: null,
-    selectedRoomIds: [],
-    draggingRoomId: null,
-    dragOffset: { x: 0, y: 0 },
-    selectionBoxStart: null,
-    selectionBoxCurrent: null,
-    rectStart: null,
-    rectCurrent: null,
-    customPoints: [],
-    customCurrent: null,
-    angleGuide: null,
-    customGuides: [],
-    snapGuides: []
-  };
+  mode: "select", // "select" | "rect" | "triangle" | "custom"
+  scalePxPerMeter: 60,
+  panOffset: { x: 0, y: 0 },
+  rooms: [],
+  selectedRoomId: null,
+  selectedRoomIds: [],
+  selectedWallIndex: 0,
+  draggingRoomId: null,
+  panningCanvas: false,
+  rotatingRooms: false,
+  rotatePivot: null,
+  rotateStartAngle: 0,
+  rotateAngleDeg: 0,
+  rotateInitialPoints: null,
+  dragOffset: { x: 0, y: 0 },
+  selectionBoxStart: null,
+  selectionBoxCurrent: null,
+  rectStart: null,
+  rectCurrent: null,
+  customPoints: [],
+  customCurrent: null,
+  angleGuide: null,
+  customGuides: [],
+  snapGuides: []
+};
