@@ -48,6 +48,11 @@ export function updateStats(state) {
   dom.totalAreaEl.textContent = `${total.toFixed(2)} м²`;
 }
 
+function hasAnyGroupWallLink(wallLinks, selectedRooms) {
+  const ids = new Set(selectedRooms.map((r) => r.id));
+  return (wallLinks || []).some((l) => ids.has(l.roomAId) && ids.has(l.roomBId));
+}
+
 export function renderInspector(state, callbacks) {
   const selectedIds = state.selectedRoomIds || [];
 
@@ -57,14 +62,9 @@ export function renderInspector(state, callbacks) {
       .reduce((sum, r) => sum + polygonAreaMeters(r.points, state.scalePxPerMeter), 0)
       .toFixed(2);
 
-    const canLinkPair = selectedRooms.length === 2;
-    const isLinked =
-      canLinkPair &&
-      (state.wallLinks || []).some(
-        (l) =>
-          (l.roomAId === selectedRooms[0].id && l.roomBId === selectedRooms[1].id) ||
-          (l.roomAId === selectedRooms[1].id && l.roomBId === selectedRooms[0].id)
-      );
+    const allLocked = selectedRooms.length > 0 && selectedRooms.every((r) => r.locked);
+    const canLinkGroup = selectedRooms.length >= 2;
+    const isLinked = canLinkGroup && hasAnyGroupWallLink(state.wallLinks, selectedRooms);
 
     dom.roomInspector.className = "";
     dom.roomInspector.innerHTML = `
@@ -74,16 +74,15 @@ export function renderInspector(state, callbacks) {
       <div class="room-field">
         <span>Площадь: <strong>${groupArea} м²</strong></span>
       </div>
-      ${
-        canLinkPair
-          ? `
+      ${canLinkGroup
+        ? `
           <div class="room-field">
             <button id="toggleWallLinkBtn" type="button">
               ${isLinked ? "✂️ Развязать стены" : "🔗 Связать стены"}
             </button>
           </div>
         `
-          : ""
+        : ""
       }
       <div class="room-field">
         <span>Поворот группы</span>
@@ -92,15 +91,20 @@ export function renderInspector(state, callbacks) {
           <button id="rotGroupRightBtn" type="button">+90°</button>
         </div>
       </div>
+      <div class="room-field">
+        <button id="lockGroupBtn" class="lock-toggle-btn ${allLocked ? "locked" : ""}" type="button">
+          ${allLocked ? "🔓 Открепить" : "🔒 Закрепить"}
+        </button>
+      </div>
       <button id="deleteGroupBtn" class="danger-btn" type="button">Удалить (${selectedRooms.length})</button>
     `;
 
-    if (canLinkPair) {
+    if (canLinkGroup) {
       document.getElementById("toggleWallLinkBtn").addEventListener("click", () => {
         if (isLinked) {
-          callbacks.onUnlinkWalls(selectedRooms[0].id, selectedRooms[1].id);
+          callbacks.onUnlinkGroupWalls(selectedRooms);
         } else {
-          callbacks.onLinkWalls(selectedRooms[0].id, selectedRooms[1].id);
+          callbacks.onLinkGroupWalls(selectedRooms);
         }
       });
     }
@@ -111,6 +115,10 @@ export function renderInspector(state, callbacks) {
 
     document.getElementById("rotGroupRightBtn").addEventListener("click", () => {
       callbacks.onRotateSelection(Math.PI / 2);
+    });
+
+    document.getElementById("lockGroupBtn").addEventListener("click", () => {
+      callbacks.onToggleLockGroup(selectedRooms, !allLocked);
     });
 
     document.getElementById("deleteGroupBtn").addEventListener("click", () => {
@@ -173,9 +181,8 @@ export function renderInspector(state, callbacks) {
       <button id="toggleWallsBtn" type="button">
         ${wallsDropdownOpen ? "▲ Длины стен" : "▼ Длины стен"}
       </button>
-      ${
-        wallsDropdownOpen
-          ? `
+      ${wallsDropdownOpen
+      ? `
           <div class="wall-editor-box">
             <select id="wallSelect">
               ${wallOptionsHtml}
@@ -187,8 +194,8 @@ export function renderInspector(state, callbacks) {
             </div>
           </div>
         `
-          : ""
-      }
+      : ""
+    }
     </div>
     <button id="deleteRoomBtn" class="danger-btn" type="button">Удалить</button>
   `;

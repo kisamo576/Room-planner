@@ -41,35 +41,42 @@ function rotateSelectionByAngle(angleRad) {
   redraw();
 }
 
-function linkTwoRoomsWalls(idA, idB, edgeA = null, edgeB = null) {
-  const roomA = state.rooms.find((r) => r.id === idA);
-  const roomB = state.rooms.find((r) => r.id === idB);
-  const best = findBestWallPair(roomA, roomB);
-  const aIdx = edgeA !== null ? edgeA : best?.edgeA;
-  const bIdx = edgeB !== null ? edgeB : best?.edgeB;
-  if (!roomA || !roomB || aIdx == null || bIdx == null) return;
+function linkGroupRoomsWalls(selectedRooms) {
+  if (!Array.isArray(selectedRooms) || selectedRooms.length < 2) return;
 
-  const pA1 = roomA.points[aIdx];
-  const pA2 = roomA.points[(aIdx + 1) % roomA.points.length];
-  const horizontal = best ? best.horizontal : Math.abs(pA2.y - pA1.y) < Math.abs(pA2.x - pA1.x);
+  const candidates = [];
+  for (let i = 0; i < selectedRooms.length; i++) {
+    for (let j = i + 1; j < selectedRooms.length; j++) {
+      const roomA = selectedRooms[i];
+      const roomB = selectedRooms[j];
+      if (hasLinkBetweenRooms(state.wallLinks, roomA.id, roomB.id)) continue;
+      const pair = findBestWallPair(roomA, roomB);
+      if (pair) candidates.push({ roomA, roomB, pair });
+    }
+  }
 
-  alignWallsTogether(roomA, aIdx, roomB, bIdx, horizontal);
-  if (!hasLinkBetweenRooms(state.wallLinks, idA, idB)) {
+  candidates.sort((a, b) => a.pair.dist - b.pair.dist);
+
+  for (const { roomA, roomB, pair } of candidates) {
+    alignWallsTogether(roomA, pair.edgeA, roomB, pair.edgeB, pair.horizontal);
     state.wallLinks.push({
       roomAId: roomA.id,
-      edgeA: aIdx,
+      edgeA: pair.edgeA,
       roomBId: roomB.id,
-      edgeB: bIdx,
-      horizontal
+      edgeB: pair.edgeB,
+      horizontal: pair.horizontal
     });
   }
+
   refreshUi();
   redraw();
 }
 
-function unlinkTwoRoomsWalls(idA, idB) {
+function unlinkGroupRoomsWalls(selectedRooms) {
+  if (!Array.isArray(selectedRooms) || selectedRooms.length < 2) return;
+  const ids = new Set(selectedRooms.map((r) => r.id));
   state.wallLinks = (state.wallLinks || []).filter(
-    (l) => !((l.roomAId === idA && l.roomBId === idB) || (l.roomAId === idB && l.roomBId === idA))
+    (l) => !(ids.has(l.roomAId) && ids.has(l.roomBId))
   );
   refreshUi();
   redraw();
@@ -118,8 +125,8 @@ function refreshUi() {
       refreshUi();
       redraw();
     },
-    onLinkWalls: linkTwoRoomsWalls,
-    onUnlinkWalls: unlinkTwoRoomsWalls,
+    onLinkGroupWalls: linkGroupRoomsWalls,
+    onUnlinkGroupWalls: unlinkGroupRoomsWalls,
     onToggleLockGroup: (roomsList, lockState) => {
       roomsList.forEach((r) => {
         r.locked = lockState;
