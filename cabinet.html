@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Личный кабинет — Флэт</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
+        rel="stylesheet" />
+    <style>
+        :root {
+            --bg: #dfe6e3;
+            --surface: #fbfaf6;
+            --ink: #142221;
+            --muted: #526462;
+            --teal: #0e8a93;
+            --teal-dark: #09666d;
+            --ink-circle: #112c2e;
+            --line: #c9d5d1;
+            --danger: #b43b3b;
+            --radius: 18px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: "Manrope", "Segoe UI", Arial, sans-serif;
+            background: radial-gradient(circle at 82% 28%, #d2dfda 0%, var(--bg) 58%, #d5dedb 100%);
+            color: var(--ink);
+        }
+
+        .page {
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 26px 32px 48px;
+        }
+
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .logo-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 8px 20px;
+            border-radius: 14px;
+            background: var(--ink-circle);
+            color: #f4fbf9;
+            font-family: "Space Grotesk", "Manrope", sans-serif;
+            font-size: 26px;
+            font-weight: 700;
+            border: 2px solid var(--teal);
+            text-decoration: none;
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .user-pill {
+            padding: 9px 14px;
+            border-radius: 12px;
+            background: #e9f5f3;
+            border: 1px solid var(--line);
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--teal-dark);
+        }
+
+        .btn {
+            padding: 10px 16px;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            color: var(--ink);
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .btn:hover {
+            border-color: var(--teal);
+        }
+
+        .btn.primary {
+            background: var(--teal);
+            border-color: var(--teal);
+            color: #fff;
+        }
+
+        .btn.primary:hover {
+            background: var(--teal-dark);
+        }
+
+        .btn.danger {
+            color: var(--danger);
+            border-color: #e2b8b8;
+        }
+
+        .head {
+            margin-top: 28px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        h1 {
+            margin: 0;
+            font-family: "Space Grotesk", "Manrope", sans-serif;
+            font-size: 36px;
+            letter-spacing: -0.02em;
+        }
+
+        .sub {
+            margin: 6px 0 0;
+            color: var(--muted);
+            font-size: 15px;
+        }
+
+        .grid {
+            margin-top: 22px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+            gap: 16px;
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+        }
+
+        .card-title {
+            margin: 0 0 6px;
+            font-size: 19px;
+            font-weight: 800;
+        }
+
+        .card-meta {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .card-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .empty-box {
+            margin-top: 24px;
+            background: var(--surface);
+            border: 1px dashed var(--line);
+            border-radius: var(--radius);
+            padding: 32px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 22px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            opacity: 0;
+            pointer-events: none;
+            background: var(--ink-circle);
+            color: #fff;
+            padding: 11px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            transition: all 0.2s ease;
+            z-index: 80;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        @media (max-width: 700px) {
+            .page {
+                padding: 18px 16px 36px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="page">
+        <header class="topbar">
+            <a class="logo-badge" href="./welcome.html">Флэт</a>
+            <div class="nav-actions">
+                <span class="user-pill" id="userEmail">Загрузка...</span>
+                <a class="btn primary" href="./index.html?mode=empty">+ Новый проект</a>
+                <button class="btn" type="button" id="btnLogout">Выйти</button>
+            </div>
+        </header>
+
+        <div class="head">
+            <div>
+                <h1>Личный кабинет</h1>
+                <p class="sub">Проекты привязаны к твоему аккаунту в PostgreSQL.</p>
+            </div>
+        </div>
+
+        <div id="content"></div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+        const API_URL = "http://127.0.0.1:8000";
+        const token = localStorage.getItem("flat_token");
+        const toast = document.getElementById("toast");
+        const content = document.getElementById("content");
+
+        const showToast = (msg) => {
+            toast.textContent = msg;
+            toast.classList.add("show");
+            clearTimeout(window.__t);
+            window.__t = setTimeout(() => toast.classList.remove("show"), 2600);
+        };
+
+        if (!token) {
+            window.location.href = "./welcome.html";
+        }
+
+        document.getElementById("btnLogout").addEventListener("click", () => {
+            localStorage.removeItem("flat_token");
+            localStorage.removeItem("flat_user_email");
+            localStorage.removeItem("flat_active_project_id");
+            window.location.href = "./welcome.html";
+        });
+
+        function formatDate(iso) {
+            if (!iso) return "";
+            const d = new Date(iso);
+            return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("ru-RU");
+        }
+
+        async function loadCabinet() {
+            const meRes = await fetch(`${API_URL}/api/auth/me`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (!meRes.ok) {
+                localStorage.removeItem("flat_token");
+                window.location.href = "./welcome.html";
+                return;
+            }
+            const me = await meRes.json();
+            document.getElementById("userEmail").textContent = me.email;
+            localStorage.setItem("flat_user_email", me.email);
+
+            const res = await fetch(`${API_URL}/api/projects`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            const data = await res.json().catch(() => ({ projects: [] }));
+            const projects = data.projects || [];
+
+            if (!projects.length) {
+                content.innerHTML = `
+                    <div class="empty-box">
+                        <p>Сохранённых проектов пока нет.</p>
+                        <a class="btn primary" href="./index.html?mode=empty">Создать первый проект</a>
+                    </div>
+                `;
+                return;
+            }
+
+            const grid = document.createElement("div");
+            grid.className = "grid";
+
+            projects.forEach((p) => {
+                const card = document.createElement("div");
+                card.className = "card";
+                card.innerHTML = `
+                    <div>
+                        <h2 class="card-title">${escapeHtml(p.name)}</h2>
+                        <div class="card-meta">Обновлён: ${formatDate(p.updated_at)}</div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn primary" type="button" data-open="${p.id}" style="flex:1">Открыть</button>
+                        <button class="btn danger" type="button" data-del="${p.id}">Удалить</button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+
+            content.innerHTML = "";
+            content.appendChild(grid);
+
+            grid.querySelectorAll("[data-open]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const id = btn.getAttribute("data-open");
+                    localStorage.setItem("flat_active_project_id", id);
+                    window.location.href = `./index.html?projectId=${encodeURIComponent(id)}`;
+                });
+            });
+
+            grid.querySelectorAll("[data-del]").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    const id = btn.getAttribute("data-del");
+                    const delRes = await fetch(`${API_URL}/api/projects/${id}`, {
+                        method: "DELETE",
+                        headers: { Authorization: `Bearer ${token}` }
+                    });
+                    if (!delRes.ok) {
+                        showToast("Не удалось удалить проект");
+                        return;
+                    }
+                    if (localStorage.getItem("flat_active_project_id") === id) {
+                        localStorage.removeItem("flat_active_project_id");
+                    }
+                    showToast("Проект удалён");
+                    loadCabinet();
+                });
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;");
+        }
+
+        loadCabinet();
+    </script>
+</body>
+
+</html>

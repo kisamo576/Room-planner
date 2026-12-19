@@ -192,6 +192,7 @@ export class SelectTool {
       this.state.panOffset.y += dy;
       this.state.rooms.forEach((r) => r.points.forEach((pt) => { pt.x += dx; pt.y += dy; }));
       this.state.customPoints.forEach((pt) => { pt.x += dx; pt.y += dy; });
+      (this.state.furniture || []).forEach((item) => { item.x += dx; item.y += dy; });
       if (this.state.customCurrent) {
         this.state.customCurrent.x += dx;
         this.state.customCurrent.y += dy;

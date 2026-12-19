@@ -1,4 +1,7 @@
 import { buildRoomShapePoints, getRectBounds, polygonAreaMeters } from "./geometry.js";
+import { drawFurnitureItem } from "../furniture/furniture-render.js";
+import { findFurnitureTemplate } from "../furniture/catalog.js";
+import { drawDoors, drawDoorOrWindow } from "../doors/door-render.js";
 
 function drawCleanGrid(ctx, width, height, scalePxPerMeter, panOffset) {
   const step = Math.max(18, scalePxPerMeter);
@@ -350,5 +353,53 @@ export function render(canvas, ctx, state) {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  for (const item of state.furniture || []) {
+    drawFurnitureItem(
+      ctx,
+      item,
+      state.scalePxPerMeter,
+      item.id === state.selectedFurnitureId,
+      false
+    );
+  }
+
+  if (state.mode === "furniture_place" && state.placementFurnitureType && state._furnitureGhostPos) {
+    const tpl = findFurnitureTemplate(state.placementFurnitureType);
+    if (tpl) {
+      drawFurnitureItem(
+        ctx,
+        {
+          ...tpl,
+          x: state._furnitureGhostPos.x,
+          y: state._furnitureGhostPos.y,
+          angleRad: 0
+        },
+        state.scalePxPerMeter,
+        false,
+        true
+      );
+    }
+  }
+
+  drawDoors(ctx, state.doors || [], state.scalePxPerMeter, state.selectedDoorId);
+
+  if (state.mode === "door_place" && state._doorGhostPos) {
+    const kind = state.placementDoorKind || "door_single";
+    drawDoorOrWindow(
+      ctx,
+      {
+        kind,
+        widthM: kind === "window" ? 1.4 : kind === "door_double" ? 1.4 : 0.9,
+        depthM: kind === "window" ? 0.2 : 0.16,
+        x: state._doorGhostPos.x,
+        y: state._doorGhostPos.y,
+        angleRad: 0
+      },
+      state.scalePxPerMeter,
+      false,
+      true
+    );
   }
 }

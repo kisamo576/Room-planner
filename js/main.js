@@ -1,12 +1,23 @@
 import { state } from "./state.js";
-import { getRectBounds } from "./geometry.js";
-import { render } from "./render.js";
-import { Room } from "./room.js";
-import { RoomTools } from "./room-tools.js";
-import { SelectTool } from "./select-tool.js";
+import { getRectBounds } from "./rooms/geometry.js";
+import { render } from "./rooms/render.js";
+import { Room } from "./rooms/room.js";
+import { RoomTools } from "./rooms/room-tools.js";
+import { SelectTool } from "./rooms/select-tool.js";
 import { Viewport } from "./viewport.js";
-import { dom, renderInspector, setLeftPanelVisible, setRightPanelVisible, updateStats } from "./ui.js";
-import { alignWallsTogether, findBestWallPair, hasLinkBetweenRooms, removeLinksForRooms } from "./wall-links.js";
+import {
+  dom,
+  renderFurniturePicker,
+  renderInspector,
+  setRightPanelVisible,
+  setShapesPopoverVisible,
+  updateStats
+} from "./ui.js";
+import { alignWallsTogether, findBestWallPair, hasLinkBetweenRooms, removeLinksForRooms } from "./rooms/wall-links.js";
+import { FURNITURE_CATEGORIES } from "./furniture/catalog.js";
+import { FurnitureTool } from "./furniture/furniture-tool.js";
+import { buildPresetData, exportPlanJson, parseImportedPlan } from "./presets.js";
+import { exportPlanToPng } from "./export-png.js";
 
 const canvas = document.getElementById("planCanvas");
 const ctx = canvas.getContext("2d");
@@ -19,10 +30,27 @@ const viewport = new Viewport(state, {
   }
 });
 
+let shapesOpen = false;
+
+function closeShapesPopover() {
+  shapesOpen = false;
+  setShapesPopoverVisible(false);
+}
+
 function setSelection(ids) {
   state.selectedRoomIds = [...ids];
   state.selectedRoomId = ids.length > 0 ? ids[ids.length - 1] : null;
-  setRightPanelVisible(ids.length > 0);
+  if (ids.length > 0) state.selectedFurnitureId = null;
+  setRightPanelVisible(ids.length > 0 || Boolean(state.selectedFurnitureId));
+}
+
+function selectFurniture(furnId) {
+  state.selectedFurnitureId = furnId;
+  if (furnId) {
+    state.selectedRoomIds = [];
+    state.selectedRoomId = null;
+  }
+  setRightPanelVisible(Boolean(furnId) || (state.selectedRoomIds || []).length > 0);
 }
 
 function getSelectedRoomsMovable() {
@@ -104,8 +132,37 @@ function deleteSelectedGroup() {
   redraw();
 }
 
+function deleteFurnitureById(furnId) {
+  state.furniture = (state.furniture || []).filter((f) => f.id !== furnId);
+  if (state.selectedFurnitureId === furnId) {
+    state.selectedFurnitureId = null;
+    setRightPanelVisible((state.selectedRoomIds || []).length > 0);
+  }
+  refreshUi();
+  redraw();
+}
+
+function refreshFurniturePickerUi() {
+  renderFurniturePicker(state, FURNITURE_CATEGORIES, {
+    onClosePicker: () => {
+      state.furnitureMenuOpen = false;
+      state.placementFurnitureType = null;
+      state._furnitureGhostPos = null;
+      if (state.mode === "furniture_place") setMode("select");
+      dom.btnFurniture?.classList.remove("active");
+      refreshFurniturePickerUi();
+    },
+    onPickTemplate: (templateId) => {
+      state.placementFurnitureType = templateId;
+      setMode("furniture_place");
+      refreshFurniturePickerUi();
+    }
+  });
+}
+
 function refreshUi() {
   updateStats(state);
+  refreshFurniturePickerUi();
   renderInspector(state, {
     onRedraw: redraw,
     onStatsOrLayoutChange: () => {
@@ -133,7 +190,12 @@ function refreshUi() {
       });
       refreshUi();
       redraw();
-    }
+    },
+    onRotateFurniture: (item, deltaRad) => {
+      item.rotateBy(deltaRad);
+      redraw();
+    },
+    onDeleteFurniture: deleteFurnitureById
   });
 }
 
@@ -153,15 +215,22 @@ function setMode(newMode) {
   state.rotateAngleDeg = 0;
   state.rotateInitialPoints = null;
   state.snapGuides = [];
+  if (newMode !== "furniture_place") {
+    state._furnitureGhostPos = null;
+  }
 
-  dom.btnSelect.classList.toggle("active", newMode === "select");
-  dom.btnRect.classList.toggle("active", newMode === "rect");
+  const shapeModes = ["rect", "l_shape", "u_shape", "trapezoid", "corridor", "triangle", "custom"];
+  dom.btnRoomMenu?.classList.toggle("active", shapeModes.includes(newMode));
+  dom.btnRect?.classList.toggle("active", newMode === "rect");
   dom.btnLShape?.classList.toggle("active", newMode === "l_shape");
   dom.btnUShape?.classList.toggle("active", newMode === "u_shape");
   dom.btnTrapezoid?.classList.toggle("active", newMode === "trapezoid");
   dom.btnCorridor?.classList.toggle("active", newMode === "corridor");
-  dom.btnTriangle.classList.toggle("active", newMode === "triangle");
-  dom.btnCustom.classList.toggle("active", newMode === "custom");
+  dom.btnTriangle?.classList.toggle("active", newMode === "triangle");
+  dom.btnCustom?.classList.toggle("active", newMode === "custom");
+
+  dom.btnSelect?.classList.toggle("active", newMode === "select");
+  dom.btnFurniture?.classList.toggle("active", newMode === "furniture_place" || state.furnitureMenuOpen);
   redraw();
 }
 
@@ -205,6 +274,17 @@ const roomTools = new RoomTools(state, {
   onExitToSelect: () => setMode("select")
 });
 
+const furnitureTool = new FurnitureTool(state, {
+  onSelectFurniture: selectFurniture,
+  onRefreshUi: refreshUi,
+  onRedraw: redraw,
+  onPlaced: () => {
+    state.placementFurnitureType = null;
+    state._furnitureGhostPos = null;
+    setMode("select");
+  }
+});
+
 const selectTool = new SelectTool(state, {
   snapToRooms: snapPointToExistingRooms,
   getMovableRooms: getSelectedRoomsMovable,
@@ -221,16 +301,23 @@ const selectTool = new SelectTool(state, {
 });
 
 canvas.addEventListener("mousedown", (evt) => {
+  closeShapesPopover();
   const pos = getMousePos(evt);
+  if (furnitureTool.onMouseDown(pos)) return;
   if (!roomTools.onMouseDown(pos)) selectTool.onMouseDown(pos, evt);
 });
 
 canvas.addEventListener("mousemove", (evt) => {
   const pos = getMousePos(evt);
+  if (state.mode === "furniture_place" && state.placementFurnitureType) {
+    state._furnitureGhostPos = pos;
+  }
+  if (furnitureTool.onMouseMove(pos)) return;
   if (!roomTools.onMouseMove(pos)) selectTool.onMouseMove(pos);
 });
 
 canvas.addEventListener("mouseup", (evt) => {
+  if (furnitureTool.onMouseUp()) return;
   if (!roomTools.onMouseUp(getMousePos(evt))) selectTool.onMouseUp();
 });
 
@@ -275,13 +362,27 @@ canvas.addEventListener("touchend", (evt) => {
 document.addEventListener("keydown", (evt) => {
   const tag = document.activeElement?.tagName;
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-  if (evt.key === "Escape" && state.mode !== "select") {
-    evt.preventDefault();
-    setMode("select");
-    return;
+  if (evt.key === "Escape") {
+    if (shapesOpen) {
+      closeShapesPopover();
+      return;
+    }
+    if (state.mode !== "select" || state.furnitureMenuOpen) {
+      evt.preventDefault();
+      state.furnitureMenuOpen = false;
+      state.placementFurnitureType = null;
+      setMode("select");
+      refreshUi();
+      return;
+    }
   }
   if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "z" && roomTools.undoLastCustomPoint()) {
     evt.preventDefault();
+    return;
+  }
+  if ((evt.key === "Delete" || evt.key === "Backspace") && state.selectedFurnitureId) {
+    evt.preventDefault();
+    deleteFurnitureById(state.selectedFurnitureId);
     return;
   }
   if ((evt.key === "Delete" || evt.key === "Backspace") && (state.selectedRoomIds?.length > 0 || state.selectedRoomId)) {
@@ -290,22 +391,71 @@ document.addEventListener("keydown", (evt) => {
   }
 });
 
-dom.btnSelect.addEventListener("click", () => setMode("select"));
-dom.btnRect.addEventListener("click", () => setMode("rect"));
-dom.btnLShape?.addEventListener("click", () => setMode("l_shape"));
-dom.btnUShape?.addEventListener("click", () => setMode("u_shape"));
-dom.btnTrapezoid?.addEventListener("click", () => setMode("trapezoid"));
-dom.btnCorridor?.addEventListener("click", () => setMode("corridor"));
-dom.btnTriangle.addEventListener("click", () => setMode("triangle"));
-dom.btnCustom.addEventListener("click", () => setMode("custom"));
+dom.btnSelect?.addEventListener("click", () => {
+  closeShapesPopover();
+  setMode("select");
+});
 
-dom.btnToggleLeft.addEventListener("click", () => setLeftPanelVisible(true));
-dom.btnHideLeft.addEventListener("click", () => setLeftPanelVisible(false));
-dom.btnHideRight.addEventListener("click", () => setRightPanelVisible(false));
+dom.btnRoomMenu?.addEventListener("click", (evt) => {
+  evt.stopPropagation();
+  shapesOpen = !shapesOpen;
+  setShapesPopoverVisible(shapesOpen);
+});
 
-dom.btnClear.addEventListener("click", () => {
+for (const [btn, mode] of [
+  [dom.btnRect, "rect"],
+  [dom.btnLShape, "l_shape"],
+  [dom.btnUShape, "u_shape"],
+  [dom.btnTrapezoid, "trapezoid"],
+  [dom.btnCorridor, "corridor"],
+  [dom.btnTriangle, "triangle"],
+  [dom.btnCustom, "custom"]
+]) {
+  btn?.addEventListener("click", () => {
+    closeShapesPopover();
+    setMode(mode);
+  });
+}
+
+dom.btnFurniture?.addEventListener("click", () => {
+  closeShapesPopover();
+  state.furnitureMenuOpen = !state.furnitureMenuOpen;
+  dom.btnFurniture.classList.toggle("active", state.furnitureMenuOpen || state.mode === "furniture_place");
+  refreshFurniturePickerUi();
+});
+
+dom.btnHideLeft?.addEventListener("click", () => {
+  state.furnitureMenuOpen = false;
+  state.placementFurnitureType = null;
+  state._furnitureGhostPos = null;
+  if (state.mode === "furniture_place") setMode("select");
+  dom.btnFurniture?.classList.remove("active");
+  refreshFurniturePickerUi();
+});
+
+dom.btnHideRight?.addEventListener("click", () => setRightPanelVisible(false));
+
+dom.btnExportJson?.addEventListener("click", () => {
+  const name = dom.projectNameInput?.value.trim() || "Флэт-проект";
+  const blob = new Blob([exportPlanJson(name, state)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+dom.btnExportPng?.addEventListener("click", () => {
+  const name = dom.projectNameInput?.value.trim() || "flat-plan";
+  exportPlanToPng(canvas, state, `${name}.png`);
+});
+
+dom.btnClear?.addEventListener("click", () => {
   state.rooms = [];
   state.wallLinks = [];
+  state.furniture = [];
+  state.selectedFurnitureId = null;
   state.customPoints = [];
   state.panOffset = { x: 0, y: 0 };
   setSelection([]);
@@ -322,5 +472,53 @@ window.addEventListener("resize", () => {
 viewport.syncControls();
 canvas.width = canvas.clientWidth;
 canvas.height = canvas.clientHeight;
+closeShapesPopover();
+
+function applyPlanJson(rawOrObj) {
+  if (!rawOrObj) return;
+  const raw = typeof rawOrObj === "string" ? rawOrObj : JSON.stringify(rawOrObj);
+  const imported = parseImportedPlan(raw);
+  state.rooms = imported.rooms;
+  state.wallLinks = imported.wallLinks;
+  state.furniture = imported.furniture;
+  if (dom.projectNameInput && imported.projectName) {
+    dom.projectNameInput.value = imported.projectName;
+  }
+  refreshUi();
+  redraw();
+}
+
+window.__flatExportPlan = () => {
+  const name = dom.projectNameInput?.value.trim() || "Флэт-проект";
+  return JSON.parse(exportPlanJson(name, state));
+};
+
+window.__flatImportPlan = (rawOrObj) => {
+  try {
+    applyPlanJson(rawOrObj);
+  } catch (_) { }
+};
+
+const params = new URLSearchParams(window.location.search);
+if (params.get("import") === "session") {
+  const raw = sessionStorage.getItem("flat_imported_plan");
+  if (raw) {
+    try { applyPlanJson(raw); } catch (_) { }
+    sessionStorage.removeItem("flat_imported_plan");
+  }
+} else if (params.get("template")) {
+  const preset = buildPresetData(params.get("template"), state.scalePxPerMeter);
+  if (preset) {
+    state.rooms = preset.rooms;
+    state.furniture = preset.furniture;
+    if (dom.projectNameInput) dom.projectNameInput.value = preset.projectName;
+  }
+}
+
 refreshUi();
 redraw();
+
+if (window.__flatPendingPlan) {
+  window.__flatImportPlan(window.__flatPendingPlan);
+  window.__flatPendingPlan = null;
+}

@@ -1,11 +1,18 @@
 export const state = {
-  mode: "select", // "select" | "rect" | "triangle" | "l_shape" | "u_shape" | "trapezoid" | "corridor" | "custom"
+  mode: "select", // "select" | "rect" | "triangle" | "l_shape" | "u_shape" | "trapezoid" | "corridor" | "custom" | "furniture_place" | "door_place"
   scalePxPerMeter: 60,
   panOffset: { x: 0, y: 0 },
   rooms: [],
   wallLinks: [],
+  furniture: [],
+  doors: [],
   selectedRoomId: null,
   selectedRoomIds: [],
+  selectedFurnitureId: null,
+  selectedDoorId: null,
+  placementFurnitureType: null,
+  placementDoorKind: "door_single",
+  furnitureMenuOpen: false,
   selectedWallIndex: 0,
   draggingRoomId: null,
   draggingWall: null,

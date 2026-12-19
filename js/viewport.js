@@ -48,6 +48,7 @@ export class Viewport {
 
     transformPt(this.state.panOffset);
     for (const room of this.state.rooms) room.points.forEach(transformPt);
+    for (const item of this.state.furniture || []) transformPt(item);
     this.state.customPoints.forEach(transformPt);
     [
       this.state.customCurrent,
